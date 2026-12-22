@@ -22,7 +22,7 @@
   }
   </script>
   <title>Bingkai Prisma — PRISMA 2020 Workbench</title>
-  <!-- built 2026-09-13 08:32:38 from src/ -->
+  <!-- built from src/ -->
   <style>
 /* tokens.css — Pro design tokens (keeps your blue/grey/yellow palette, refined) */
 :root{
@@ -1913,8 +1913,23 @@ let EXPECTED_DATA_KEYS = null;
       else {
         for (let i=0;i<p.rows.length;i++) if (!p.rows[i] || p.rows[i].data !== EXPECTED_DATA_KEYS[i]) { p.rows = cloneRows(DEFAULT_ROWS); healed=true; break; }
       }
-      if (!p.settings || typeof p.settings !== "object") { p.settings = JSON.parse(JSON.stringify(DEFAULT_SETTINGS)); healed=true; }
-      if (!p.meta) { p.meta = { ...DEFAULT_PROJECT_META, reviewTitle: p.name }; healed=true; }
+      const priorSettings = p.settings && typeof p.settings === "object" ? p.settings : {};
+      const nextSettings = {
+        ...DEFAULT_SETTINGS,
+        ...priorSettings,
+        boxHidden: { ...DEFAULT_SETTINGS.boxHidden, ...(priorSettings.boxHidden || {}) },
+        rowHidden: { ...DEFAULT_SETTINGS.rowHidden, ...(priorSettings.rowHidden || {}) },
+      };
+      if (JSON.stringify(nextSettings) !== JSON.stringify(priorSettings)) healed=true;
+      p.settings = nextSettings;
+      const priorMeta = p.meta && typeof p.meta === "object" ? p.meta : {};
+      const nextMeta = {
+        ...DEFAULT_PROJECT_META,
+        ...priorMeta,
+        reviewTitle: priorMeta.reviewTitle ?? p.name ?? DEFAULT_PROJECT_META.reviewTitle,
+      };
+      if (JSON.stringify(nextMeta) !== JSON.stringify(priorMeta)) healed=true;
+      p.meta = nextMeta;
       if (!Array.isArray(p.checkpoints)) { p.checkpoints=[]; healed=true; }
       return healed;
     }
@@ -2270,6 +2285,8 @@ let EXPECTED_DATA_KEYS = null;
       if (typeof renderProjectsDashboard === "function") renderProjectsDashboard();
       if (typeof renderPmProjectList === "function") renderPmProjectList();
       if (typeof renderPmDetail === "function" && window._pmSelectedId) renderPmDetail(window._pmSelectedId);
+      // Notify optional Pro integrations without coupling storage to their implementation.
+      window.dispatchEvent(new CustomEvent("prisma:project-ui-updated"));
     }
     function renderProjectsDashboard() {
       const host = document.getElementById("projectsDashboardGrid");
@@ -2929,11 +2946,11 @@ let EXPECTED_DATA_KEYS = null;
     }
 
     function syncSettingsControls() {
-      document.getElementById("diagramTitle").value = settings.title;
-      document.getElementById("diagramNote").value = settings.note;
-      document.getElementById("showPrevious").checked = settings.showPrevious;
-      document.getElementById("showDatabases").checked = settings.showDatabases;
-      document.getElementById("showOther").checked = settings.showOther;
+      document.getElementById("diagramTitle").value = settings.title || "PRISMA 2020 Flow Diagram";
+      document.getElementById("diagramNote").value = settings.note || "";
+      document.getElementById("showPrevious").checked = settings.showPrevious !== false;
+      document.getElementById("showDatabases").checked = settings.showDatabases !== false;
+      document.getElementById("showOther").checked = settings.showOther !== false;
       syncVisibilityControls();
     }
 
@@ -4066,7 +4083,7 @@ editorFields.addEventListener("input", (event) => {
     const cpDialog = document.createElement("dialog");
     cpDialog.id = "checkpointDialog";
     cpDialog.style.border = "1px solid #999";
-    cpDialog.style.borderRadius = "6px";
+    cpDialog.style.borderRadius = "0";
     cpDialog.style.padding = "0";
     cpDialog.style.maxWidth = "560px";
     cpDialog.style.width = "calc(100% - 24px)";
@@ -4371,7 +4388,7 @@ editorFields.addEventListener("input", (event) => {
   const tsvDialog = document.createElement("dialog");
   tsvDialog.id = "tsvDialog";
   tsvDialog.style.border = "1px solid #999";
-  tsvDialog.style.borderRadius = "6px";
+  tsvDialog.style.borderRadius = "0";
   tsvDialog.style.padding = "14px";
   tsvDialog.innerHTML =
     '<p style="margin:0 0 8px;font-size:13px"><strong>Paste TSV</strong> — copy rows from Excel and paste below.<br>' +
@@ -4822,36 +4839,15 @@ editorFields.addEventListener("input", (event) => {
     }
   };
 
-  // hook into existing persist flow: wrap persistCurrentProject
-  // We patch after DOM ready so original is defined
+  // Mirror after the canonical project UI update. This keeps localStorage as
+  // the source of truth without polling it every few seconds.
   document.addEventListener("DOMContentLoaded", ()=>{
-    const orig = window.persistCurrentProject || (typeof persistCurrentProject==="function" ? persistCurrentProject : null);
-    // wrap global persistCurrentProject if exists
-    if(typeof persistCurrentProject==="function"){
-      const _orig = persistCurrentProject;
-      // replace the function in this concatenated scope by polluting window and re-defining a wrapper
-      // Since persisted via let, we hijack scheduleSave's timer to also call mirror
-      const _scheduleSave = (typeof scheduleSave==="function" ? scheduleSave : null);
-      if(_scheduleSave){
-        // monkey patch scheduleSave to also mirror
-        // We do it by replacing window.scheduleSave if exposed, and also wrapping the local
-        // Simpler: poll every 2s for LS changes and mirror
-        setInterval(()=>{
-          try{
-            const raw = window.localStorage.getItem("prisma2020.projects.v1");
-            if(!raw) return;
-            if(window.__lastProjectsRaw === raw) return;
-            window.__lastProjectsRaw = raw;
-            scheduleIdbMirror();
-          }catch(_){}
-        }, 2000);
-      }
-    }
+    window.addEventListener("prisma:project-ui-updated", scheduleIdbMirror);
     // also schedule on visibility change / beforeunload
     document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="hidden") scheduleIdbMirror(); });
     window.addEventListener("beforeunload", ()=>{ try{ scheduleIdbMirror(); }catch(_){} });
     // initial mirror
-    setTimeout(scheduleIdbMirror, 1800);
+    scheduleIdbMirror();
     // expose autosave folder autosave every 60s if handle exists
     setInterval(()=>{ window.__prismaProStorage.autosaveToFolder(); }, 60000);
   });
@@ -4887,13 +4883,7 @@ editorFields.addEventListener("input", (event) => {
   function renderBadges(){
     const host = document.getElementById("diagramBadges");
     const navBadge = document.getElementById("navChecksBadge");
-    const topbarSubtitle = document.getElementById("topbarProjectSubtitle");
     if(!host) return;
-    // sync topbar subtitle from current project
-    try{
-      const cur = (typeof getCurrentProject==="function" ? getCurrentProject() : null);
-      if(cur && topbarSubtitle) topbarSubtitle.textContent = `${cur.name}${cur.meta?.prosperoId?` · PROSPERO ${cur.meta.prosperoId}`:""} · ${new Date(cur.updatedAt).toLocaleDateString()}`;
-    }catch(_){}
 
     // compute checks and render nav badge
     let checks=[];
@@ -4920,11 +4910,9 @@ editorFields.addEventListener("input", (event) => {
           <button class="secondary small" type="button" id="badgeAutoFill" style="padding:4px 8px;font-size:11px;">Auto-fill</button>
         </div>
       </div>`;
-      // wire badge buttons after render
-      setTimeout(()=>{
-        document.getElementById("badgeGoChecks")?.addEventListener("click", ()=> showEditorSection("checks"));
-        document.getElementById("badgeAutoFill")?.addEventListener("click", ()=> { if(typeof autoFillDerived==="function") autoFillDerived(); });
-      }, 0);
+      // Wire badge buttons after the synchronous HTML replacement.
+      document.getElementById("badgeGoChecks")?.addEventListener("click", ()=> showEditorSection("checks"));
+      document.getElementById("badgeAutoFill")?.addEventListener("click", ()=> { if(typeof autoFillDerived==="function") autoFillDerived(); });
     } else {
       host.innerHTML = "";
     }
@@ -4996,13 +4984,6 @@ editorFields.addEventListener("input", (event) => {
 
   document.addEventListener("DOMContentLoaded", ()=>{
     wrapRender();
-    // badge initial
-    setTimeout(renderBadges, 600);
-    // also re-render badges after any input that triggers renderDiagram
-    document.addEventListener("input", ()=> setTimeout(renderBadges, 400));
-    document.getElementById("showPrevious")?.addEventListener("change", ()=> setTimeout(renderBadges, 300));
-    document.getElementById("showDatabases")?.addEventListener("change", ()=> setTimeout(renderBadges, 300));
-    document.getElementById("showOther")?.addEventListener("change", ()=> setTimeout(renderBadges, 300));
 
     // inline edit wiring — delegate from diagram
     const diagram = document.getElementById("diagram");
@@ -5028,8 +5009,6 @@ editorFields.addEventListener("input", (event) => {
       if(e.key==="Enter"){ e.preventDefault(); commitInlineEdit(); }
       if(e.key==="Escape"){ e.preventDefault(); cancelInlineEdit(); }
     });
-    // keep autosave status live
-    setInterval(renderBadges, 4000);
   });
 
   // expose
@@ -5056,18 +5035,7 @@ editorFields.addEventListener("input", (event) => {
     }
   }
 
-  function patchUpdateProjectUI(){
-    // Wrap updateProjectUI to also sync topbar subtitle and project count badges
-    if(typeof updateProjectUI!=="function") return;
-    const orig = updateProjectUI;
-    // Replace the local function by attaching to window and reassigning in scope is not possible for let,
-    // so we poll and update DOM directly whenever projects change (decoupled).
-    // Instead, we observe localStorage and also wrap via monkey-patching window.updateProjectUI if exposed.
-    if(window.updateProjectUI && window.updateProjectUI!==orig){
-      // already patched
-    }
-    // For our concatenated scope, we can't reassign the let, but we can add a side-effect observer:
-    const applyTopbar = ()=>{
+  function syncTopbar(){
       try{
         const cur = (typeof getCurrentProject==="function" ? getCurrentProject() : null);
         const sub = document.getElementById("topbarProjectSubtitle");
@@ -5078,17 +5046,14 @@ editorFields.addEventListener("input", (event) => {
           cnt.textContent = String(n);
         }
       }catch(_){}
-    };
-    // run initially and on any storage change / click
-    document.addEventListener("DOMContentLoaded", ()=> setTimeout(applyTopbar, 800));
-    setInterval(applyTopbar, 2000);
-    document.addEventListener("click", ()=> setTimeout(applyTopbar, 200));
-    window.addEventListener("storage", applyTopbar);
-    // also patch the global alias if present
-    if(window.updateProjectUI){
-      const wOrig = window.updateProjectUI;
-      window.updateProjectUI = function(){ try{ wOrig.apply(this, arguments); }catch(_){ orig(); } applyTopbar(); };
-    }
+  }
+
+  function patchUpdateProjectUI(){
+    // Storage dispatches this event after updating the canonical project UI.
+    // The Pro layer listens instead of polling localStorage or document clicks.
+    window.addEventListener("prisma:project-ui-updated", syncTopbar);
+    window.addEventListener("storage", syncTopbar);
+    syncTopbar();
   }
 
   function injectAutosavePicker(){
@@ -5117,7 +5082,7 @@ editorFields.addEventListener("input", (event) => {
   document.addEventListener("DOMContentLoaded", ()=>{
     patchImportBundle();
     patchUpdateProjectUI();
-    setTimeout(injectAutosavePicker, 900);
+    injectAutosavePicker();
   });
 
   // Also ensure split menu hides on Escape

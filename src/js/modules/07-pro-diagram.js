@@ -12,13 +12,7 @@
   function renderBadges(){
     const host = document.getElementById("diagramBadges");
     const navBadge = document.getElementById("navChecksBadge");
-    const topbarSubtitle = document.getElementById("topbarProjectSubtitle");
     if(!host) return;
-    // sync topbar subtitle from current project
-    try{
-      const cur = (typeof getCurrentProject==="function" ? getCurrentProject() : null);
-      if(cur && topbarSubtitle) topbarSubtitle.textContent = `${cur.name}${cur.meta?.prosperoId?` · PROSPERO ${cur.meta.prosperoId}`:""} · ${new Date(cur.updatedAt).toLocaleDateString()}`;
-    }catch(_){}
 
     // compute checks and render nav badge
     let checks=[];
@@ -45,11 +39,9 @@
           <button class="secondary small" type="button" id="badgeAutoFill" style="padding:4px 8px;font-size:11px;">Auto-fill</button>
         </div>
       </div>`;
-      // wire badge buttons after render
-      setTimeout(()=>{
-        document.getElementById("badgeGoChecks")?.addEventListener("click", ()=> showEditorSection("checks"));
-        document.getElementById("badgeAutoFill")?.addEventListener("click", ()=> { if(typeof autoFillDerived==="function") autoFillDerived(); });
-      }, 0);
+      // Wire badge buttons after the synchronous HTML replacement.
+      document.getElementById("badgeGoChecks")?.addEventListener("click", ()=> showEditorSection("checks"));
+      document.getElementById("badgeAutoFill")?.addEventListener("click", ()=> { if(typeof autoFillDerived==="function") autoFillDerived(); });
     } else {
       host.innerHTML = "";
     }
@@ -121,13 +113,6 @@
 
   document.addEventListener("DOMContentLoaded", ()=>{
     wrapRender();
-    // badge initial
-    setTimeout(renderBadges, 600);
-    // also re-render badges after any input that triggers renderDiagram
-    document.addEventListener("input", ()=> setTimeout(renderBadges, 400));
-    document.getElementById("showPrevious")?.addEventListener("change", ()=> setTimeout(renderBadges, 300));
-    document.getElementById("showDatabases")?.addEventListener("change", ()=> setTimeout(renderBadges, 300));
-    document.getElementById("showOther")?.addEventListener("change", ()=> setTimeout(renderBadges, 300));
 
     // inline edit wiring — delegate from diagram
     const diagram = document.getElementById("diagram");
@@ -153,8 +138,6 @@
       if(e.key==="Enter"){ e.preventDefault(); commitInlineEdit(); }
       if(e.key==="Escape"){ e.preventDefault(); cancelInlineEdit(); }
     });
-    // keep autosave status live
-    setInterval(renderBadges, 4000);
   });
 
   // expose
