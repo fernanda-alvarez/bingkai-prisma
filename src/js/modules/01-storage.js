@@ -80,8 +80,23 @@ let EXPECTED_DATA_KEYS = null;
       else {
         for (let i=0;i<p.rows.length;i++) if (!p.rows[i] || p.rows[i].data !== EXPECTED_DATA_KEYS[i]) { p.rows = cloneRows(DEFAULT_ROWS); healed=true; break; }
       }
-      if (!p.settings || typeof p.settings !== "object") { p.settings = JSON.parse(JSON.stringify(DEFAULT_SETTINGS)); healed=true; }
-      if (!p.meta) { p.meta = { ...DEFAULT_PROJECT_META, reviewTitle: p.name }; healed=true; }
+      const priorSettings = p.settings && typeof p.settings === "object" ? p.settings : {};
+      const nextSettings = {
+        ...DEFAULT_SETTINGS,
+        ...priorSettings,
+        boxHidden: { ...DEFAULT_SETTINGS.boxHidden, ...(priorSettings.boxHidden || {}) },
+        rowHidden: { ...DEFAULT_SETTINGS.rowHidden, ...(priorSettings.rowHidden || {}) },
+      };
+      if (JSON.stringify(nextSettings) !== JSON.stringify(priorSettings)) healed=true;
+      p.settings = nextSettings;
+      const priorMeta = p.meta && typeof p.meta === "object" ? p.meta : {};
+      const nextMeta = {
+        ...DEFAULT_PROJECT_META,
+        ...priorMeta,
+        reviewTitle: priorMeta.reviewTitle ?? p.name ?? DEFAULT_PROJECT_META.reviewTitle,
+      };
+      if (JSON.stringify(nextMeta) !== JSON.stringify(priorMeta)) healed=true;
+      p.meta = nextMeta;
       if (!Array.isArray(p.checkpoints)) { p.checkpoints=[]; healed=true; }
       return healed;
     }
@@ -437,6 +452,8 @@ let EXPECTED_DATA_KEYS = null;
       if (typeof renderProjectsDashboard === "function") renderProjectsDashboard();
       if (typeof renderPmProjectList === "function") renderPmProjectList();
       if (typeof renderPmDetail === "function" && window._pmSelectedId) renderPmDetail(window._pmSelectedId);
+      // Notify optional Pro integrations without coupling storage to their implementation.
+      window.dispatchEvent(new CustomEvent("prisma:project-ui-updated"));
     }
     function renderProjectsDashboard() {
       const host = document.getElementById("projectsDashboardGrid");

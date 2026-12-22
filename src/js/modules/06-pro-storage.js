@@ -166,36 +166,15 @@
     }
   };
 
-  // hook into existing persist flow: wrap persistCurrentProject
-  // We patch after DOM ready so original is defined
+  // Mirror after the canonical project UI update. This keeps localStorage as
+  // the source of truth without polling it every few seconds.
   document.addEventListener("DOMContentLoaded", ()=>{
-    const orig = window.persistCurrentProject || (typeof persistCurrentProject==="function" ? persistCurrentProject : null);
-    // wrap global persistCurrentProject if exists
-    if(typeof persistCurrentProject==="function"){
-      const _orig = persistCurrentProject;
-      // replace the function in this concatenated scope by polluting window and re-defining a wrapper
-      // Since persisted via let, we hijack scheduleSave's timer to also call mirror
-      const _scheduleSave = (typeof scheduleSave==="function" ? scheduleSave : null);
-      if(_scheduleSave){
-        // monkey patch scheduleSave to also mirror
-        // We do it by replacing window.scheduleSave if exposed, and also wrapping the local
-        // Simpler: poll every 2s for LS changes and mirror
-        setInterval(()=>{
-          try{
-            const raw = window.localStorage.getItem("prisma2020.projects.v1");
-            if(!raw) return;
-            if(window.__lastProjectsRaw === raw) return;
-            window.__lastProjectsRaw = raw;
-            scheduleIdbMirror();
-          }catch(_){}
-        }, 2000);
-      }
-    }
+    window.addEventListener("prisma:project-ui-updated", scheduleIdbMirror);
     // also schedule on visibility change / beforeunload
     document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="hidden") scheduleIdbMirror(); });
     window.addEventListener("beforeunload", ()=>{ try{ scheduleIdbMirror(); }catch(_){} });
     // initial mirror
-    setTimeout(scheduleIdbMirror, 1800);
+    scheduleIdbMirror();
     // expose autosave folder autosave every 60s if handle exists
     setInterval(()=>{ window.__prismaProStorage.autosaveToFolder(); }, 60000);
   });

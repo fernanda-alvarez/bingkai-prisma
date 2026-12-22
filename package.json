@@ -15,7 +15,13 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "check:layout": "node tools/check_layout_sync.js",
+    "check": "npm run build && npm run check:layout && npm run typecheck && npm test && npm run validate",
     "clean": "node -e \"import fs from 'fs'; fs.rmSync('dist',{recursive:true,force:true}); console.log('cleaned dist')\""
+  },
+  "devDependencies": {
+    "jsdom": "^30.0.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.1"
   },
   "keywords": ["prisma", "offline", "systematic-review"],
   "author": "",

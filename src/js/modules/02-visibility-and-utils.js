@@ -621,11 +621,11 @@
     }
 
     function syncSettingsControls() {
-      document.getElementById("diagramTitle").value = settings.title;
-      document.getElementById("diagramNote").value = settings.note;
-      document.getElementById("showPrevious").checked = settings.showPrevious;
-      document.getElementById("showDatabases").checked = settings.showDatabases;
-      document.getElementById("showOther").checked = settings.showOther;
+      document.getElementById("diagramTitle").value = settings.title || "PRISMA 2020 Flow Diagram";
+      document.getElementById("diagramNote").value = settings.note || "";
+      document.getElementById("showPrevious").checked = settings.showPrevious !== false;
+      document.getElementById("showDatabases").checked = settings.showDatabases !== false;
+      document.getElementById("showOther").checked = settings.showOther !== false;
       syncVisibilityControls();
     }
 

@@ -59,9 +59,14 @@ function buildOffline() {
   out = out.replace("<!-- INJECT_STYLE -->", `<style>\n${css}\n  </style>`);
   out = out.replace("<!-- INJECT_SCRIPT -->", `<script>\n${js}\n</script>`);
 
-  // Add build stamp
-  const stamp = new Date().toISOString().slice(0,19).replace("T"," ");
-  out = out.replace("</title>", `</title>\n  <!-- built ${stamp} from src/ -->`);
+  // Keep ordinary builds byte-stable. A reproducible stamp can be supplied by
+  // release automation through SOURCE_DATE_EPOCH (Unix seconds).
+  const epoch = Number(process.env.SOURCE_DATE_EPOCH);
+  const stamp = Number.isFinite(epoch) && epoch > 0
+    ? new Date(epoch * 1000).toISOString().slice(0, 19).replace("T", " ")
+    : "";
+  const buildComment = stamp ? `<!-- built ${stamp} from src/ -->` : "<!-- built from src/ -->";
+  out = out.replace("</title>", `</title>\n  ${buildComment}`);
 
   write(path.join(DIST, "PRISMA_2020_Offline.html"), out);
   // Also copy current single-file as root for backwards compat (optional)

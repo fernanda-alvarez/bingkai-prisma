@@ -18,18 +18,7 @@
     }
   }
 
-  function patchUpdateProjectUI(){
-    // Wrap updateProjectUI to also sync topbar subtitle and project count badges
-    if(typeof updateProjectUI!=="function") return;
-    const orig = updateProjectUI;
-    // Replace the local function by attaching to window and reassigning in scope is not possible for let,
-    // so we poll and update DOM directly whenever projects change (decoupled).
-    // Instead, we observe localStorage and also wrap via monkey-patching window.updateProjectUI if exposed.
-    if(window.updateProjectUI && window.updateProjectUI!==orig){
-      // already patched
-    }
-    // For our concatenated scope, we can't reassign the let, but we can add a side-effect observer:
-    const applyTopbar = ()=>{
+  function syncTopbar(){
       try{
         const cur = (typeof getCurrentProject==="function" ? getCurrentProject() : null);
         const sub = document.getElementById("topbarProjectSubtitle");
@@ -40,17 +29,14 @@
           cnt.textContent = String(n);
         }
       }catch(_){}
-    };
-    // run initially and on any storage change / click
-    document.addEventListener("DOMContentLoaded", ()=> setTimeout(applyTopbar, 800));
-    setInterval(applyTopbar, 2000);
-    document.addEventListener("click", ()=> setTimeout(applyTopbar, 200));
-    window.addEventListener("storage", applyTopbar);
-    // also patch the global alias if present
-    if(window.updateProjectUI){
-      const wOrig = window.updateProjectUI;
-      window.updateProjectUI = function(){ try{ wOrig.apply(this, arguments); }catch(_){ orig(); } applyTopbar(); };
-    }
+  }
+
+  function patchUpdateProjectUI(){
+    // Storage dispatches this event after updating the canonical project UI.
+    // The Pro layer listens instead of polling localStorage or document clicks.
+    window.addEventListener("prisma:project-ui-updated", syncTopbar);
+    window.addEventListener("storage", syncTopbar);
+    syncTopbar();
   }
 
   function injectAutosavePicker(){
@@ -79,7 +65,7 @@
   document.addEventListener("DOMContentLoaded", ()=>{
     patchImportBundle();
     patchUpdateProjectUI();
-    setTimeout(injectAutosavePicker, 900);
+    injectAutosavePicker();
   });
 
   // Also ensure split menu hides on Escape
